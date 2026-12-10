@@ -1,0 +1,126 @@
+name: Release the Swift package
+run-name: Release ${{ inputs.version }} from build ${{ inputs.build }}
+on:
+  workflow_dispatch:
+    inputs:
+      identity:
+        description: Full Identity commit used by the build
+        required: true
+      version:
+        description: Reviewed Swift package version
+        required: true
+      build:
+        description: Successful Build WalletCore run ID
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: swift-release
+
+env:
+  VERSION: ${{ inputs.version }}
+  IDENTITY: ${{ inputs.identity }}
+  BUILD: ${{ inputs.build }}
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  candidate:
+    outputs:
+      checksum: ${{ steps.digest.outputs.checksum }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Require a successful framework build from this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$IDENTITY" =~ ^[0-9a-f]{40}$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-alpha[0-9]+)?$ && "$BUILD" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e '.path == ".github/workflows/build.yml" and .event == "workflow_dispatch" and .conclusion == "success"'
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.build }}
+          github-token: ${{ github.token }}
+          name: WalletCore-${{ inputs.version }}-${{ inputs.identity }}
+          path: ${{ runner.temp }}/binary
+      - id: digest
+        run: echo "checksum=$(shasum -a 256 "$RUNNER_TEMP/binary/WalletCore.zip" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/check
+        with:
+          archive: ${{ runner.temp }}/binary/WalletCore.zip
+
+  framework:
+    needs: candidate
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.build }}
+          github-token: ${{ github.token }}
+          name: WalletCore-${{ inputs.version }}-${{ inputs.identity }}
+      - name: Publish the tested archive at its permanent URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=${{ needs.candidate.outputs.checksum }}
+          echo "$digest  WalletCore.zip" | sha256sum -c -
+          gh release create "walletcore-$VERSION" WalletCore.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Wallet SDK for iOS $VERSION" \
+            --notes "In SwiftPM, select exact version \`$VERSION\` once the package tag appears. SwiftPM downloads WalletCore.zip automatically. See [installation and platform requirements](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md).
+
+          This alpha is for evaluation. APIs, binaries and stored wallet formats may change. Use a fresh test wallet.
+
+          [Identity source](https://github.com/walt-id/waltid-identity/commit/$IDENTITY) · [Framework build](https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD)
+
+          WalletCore.zip SHA-256 \`$digest\`"
+
+  public-install:
+    needs: framework
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/check
+
+  package:
+    needs: public-install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Make the verified commit selectable by version in SwiftPM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$VERSION" -f "sha=$GITHUB_SHA"
+
+  exact-version:
+    needs: package
+    runs-on: xcode-27
+    steps:
+      - name: Resolve the public tag in a fresh Swift package
+        run: |
+          mkdir -p Sources/Consumer
+          echo 'import WalletSDK' > Sources/Consumer/Consumer.swift
+          cat > Package.swift <<SWIFT
+          // swift-tools-version: 5.9
+          import PackageDescription
+          let package = Package(name: "Consumer", platforms: [.iOS("18.5")],
+              dependencies: [.package(url: "https://github.com/$GITHUB_REPOSITORY.git", exact: "$VERSION")],
+              targets: [.target(name: "Consumer", dependencies: [
+                  .product(name: "WalletSDK", package: "waltid-wallet-sdk-ios")
+              ])])
+          SWIFT
+          swift package resolve
+          jq -e --arg rev "$GITHUB_SHA" --arg v "$VERSION" \
+            '.pins[] | select(.identity == "waltid-wallet-sdk-ios") | .state.revision == $rev and .state.version == $v' Package.resolved

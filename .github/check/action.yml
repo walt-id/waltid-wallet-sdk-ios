@@ -1,0 +1,43 @@
+name: Test the package in the native wallet
+description: Resolve the distribution commit in an independent Xcode project and run wallet journeys.
+inputs:
+  archive:
+    description: Optional candidate ZIP. Omit to use the public release URL.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v6
+      with:
+        repository: walt-id/waltid-identity
+        ref: ${{ env.IDENTITY }}
+        path: identity
+        persist-credentials: false
+    - name: Verify the package, build for device and test on the simulator
+      shell: bash
+      env:
+        ARCHIVE: ${{ inputs.archive }}
+      run: |
+        sdk=identity/waltid-libraries/protocols/waltid-wallet-sdk-ios
+        diff -qr "$sdk/Sources" Sources
+        for file in LICENSE NOTICE.md THIRD-PARTY-NOTICE.md; do cmp "identity/$file" "$file"; done
+        diff -qr identity/build-logic/src/main/resources/license-texts LICENSES -x SQLCipher.md
+        if [[ -n "$ARCHIVE" ]]; then
+          python3 -m http.server 48973 --bind 127.0.0.1 --directory "$(dirname "$ARCHIVE")" &
+          server=$!
+          trap 'kill "$server"' EXIT
+        fi
+        python3 .github/check/consumer.py
+        project=identity/waltid-applications/waltid-wallet-demo-ios/iosApp/iosApp.xcodeproj
+        args=(-project "$project" -scheme iosApp -derivedDataPath "$RUNNER_TEMP/consumer" -disablePackageRepositoryCache)
+        xcodebuild "${args[@]}" -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
+        xcodebuild "${args[@]}" -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' \
+          -resultBundlePath "$RUNNER_TEMP/wallet.xcresult" -parallel-testing-enabled NO \
+          -only-testing:iosAppTests/WalletIntegrationTests/testManagedEncryptedWalletBootstrapsAcrossRecreation \
+          -only-testing:iosAppTests/WalletIntegrationTests/testReceiveAndPresentEudiPidSdJwtAgainstDemoIssuer2AndVerifier2 \
+          -only-testing:iosAppTests/WalletIntegrationTests/testReceiveAndPresentEudiPidMdocAgainstDemoIssuer2AndVerifier2 test
+        xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/wallet.xcresult" |
+          jq -e '.passedTests == 3 and .skippedTests == 0'
+        pins="$project/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+        jq -e --arg rev "$GITHUB_SHA" '.pins[] | select(.identity == "waltid-wallet-sdk-ios") | .state.revision == $rev' "$pins"
