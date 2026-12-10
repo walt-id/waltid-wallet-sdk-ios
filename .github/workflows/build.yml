@@ -1,0 +1,63 @@
+name: Build WalletCore
+run-name: Build WalletCore ${{ inputs.version }} from ${{ inputs.identity }}
+on:
+  workflow_dispatch:
+    inputs:
+      identity:
+        description: Full walt-id/waltid-identity commit
+        required: true
+      version:
+        description: Swift package version, e.g. 1.4.0-alpha01
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      IDENTITY: ${{ inputs.identity }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check release inputs
+        run: |
+          [[ "$IDENTITY" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-alpha[0-9]+)?$ ]]
+      - uses: actions/checkout@v6
+        with:
+          repository: walt-id/waltid-identity
+          ref: ${{ inputs.identity }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Assemble the production device and simulator framework
+        run: |
+          test "$(git rev-parse HEAD)" = "$IDENTITY"
+          out="$RUNNER_TEMP/package"
+          mkdir "$out"
+          # Kotlin embeds source paths. Keep the runner checkout out of the framework.
+          work=$(mktemp -d /tmp/wallet-swift.XXXXXX)
+          git archive HEAD | tar -x -C "$work"
+          cd "$work"
+          export HOME="$work/home" TMPDIR="$work/tmp"
+          mkdir "$HOME" "$TMPDIR"
+          export GRADLE_USER_HOME="$HOME/.gradle" KONAN_DATA_DIR="$HOME/.konan"
+          export JAVA_TOOL_OPTIONS="-Duser.home=$HOME -Djava.io.tmpdir=$TMPDIR -XX:ActiveProcessorCount=2"
+          ./gradlew --no-daemon --no-build-cache --no-configuration-cache --max-workers=1 \
+            -PenableIosBuild=true "-Pversion=$VERSION" \
+            :waltid-libraries:protocols:waltid-openid4vc-wallet-mobile:assembleWalletCoreReleaseXCFramework
+          cd waltid-libraries/protocols/waltid-openid4vc-wallet-mobile/build/XCFrameworks/release
+          ditto -c -k --norsrc --keepParent WalletCore.xcframework "$out/WalletCore.zip"
+          cd "$out"
+          swift package compute-checksum WalletCore.zip | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: WalletCore-${{ inputs.version }}-${{ inputs.identity }}
+          path: ${{ runner.temp }}/package/WalletCore.zip
+          compression-level: 0
+          if-no-files-found: error
