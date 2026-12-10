@@ -110,6 +110,7 @@ jobs:
     steps:
       - name: Resolve the public tag in a fresh Swift package
         run: |
+          cd "$(mktemp -d "$RUNNER_TEMP/consumer.XXXXXX")"
           mkdir -p Sources/Consumer
           echo 'import WalletSDK' > Sources/Consumer/Consumer.swift
           cat > Package.swift <<SWIFT
