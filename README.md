@@ -11,9 +11,7 @@ Receive, store and share digital credentials in a Swift app. The SDK runs on **i
 3. For a single app, select **WalletSDK**. For extensions, use the [shared products](#extensions-and-optional-features).
 4. Use `import WalletSDK`. SwiftPM downloads the wallet engine automatically.
 
-[Getting started](https://docs.walt.id/community-stack/mobile-wallet/getting-started) · [Swift examples for this alpha](https://github.com/walt-id/waltid-identity/blob/9606e8e3cf2703f76d57da7bf1766cf49ac0cbed/waltid-libraries/protocols/waltid-wallet-sdk-ios/Tests/WalletSDKTests/WalletJourney.swift) · [Swift API reference](https://ios-sdk.docs.walt.id/documentation/walletsdk/)
-
-Use Xcode Quick Help for the exact API you installed. The hosted reference may cover another version.
+The [Getting started](https://docs.walt.id/community-stack/mobile-wallet/getting-started) guide and [Swift API reference](https://ios-sdk.docs.walt.id/documentation/walletsdk/) may lag behind published alpha releases. For this version, see the [Swift examples for this alpha](https://github.com/walt-id/waltid-identity/blob/9606e8e3cf2703f76d57da7bf1766cf49ac0cbed/waltid-libraries/protocols/waltid-wallet-sdk-ios/Tests/WalletSDKTests/WalletJourney.swift) and use Xcode Quick Help for the API you installed.
 
 <details>
 <summary>Install with Package.swift</summary>
