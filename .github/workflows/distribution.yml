@@ -1,0 +1,22 @@
+name: Distribution changes
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Keep generated package changes in Identity
+        run: |
+          # Compare the proposed merge with its first parent (the current base).
+          if ! git diff --quiet HEAD^1 HEAD -- Package.swift Sources README.md LICENSE LICENSES NOTICE.md THIRD-PARTY-NOTICE.md; then
+            echo "::error::Submit changes to the generated Swift package in walt-id/waltid-identity."
+            exit 1
+          fi
