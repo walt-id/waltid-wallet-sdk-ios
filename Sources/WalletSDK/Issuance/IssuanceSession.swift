@@ -54,12 +54,13 @@ public struct AuthorizationCodeOffer: Sendable {
     public let authorizationServer: String
 
     /// Accepts the offer and prepares a browser request and its durable callback reference.
+    /// A rejected holder choice throws `WalletError.issuanceBinding` before handoff.
     /// Before launching the system browser, save the wallet, session and authorization IDs under
     /// the returned state in protected storage. A shared redirect requires `iss` on success and error.
     /// - Parameters:
     ///   - registration: Client identifier and exact redirect registered at the selected server.
-    ///   - credentials: Target and key choices. Omit for the first default selection. On retry,
-    ///     omit to reuse the accepted bindings or repeat exactly the same choices.
+    ///   - credentials: Target and key choices. Omit only for a single configuration with the default holder.
+    ///     On retry, pass the resumed session’s ``IssuanceSession/acceptedCredentials`` when present.
     public func beginAuthorization(using registration: IssuanceClientRegistration,
                                    credentials: [IssuanceCredentialSelection]? = nil) async throws -> PendingIssuanceAuthorization {
         try await wallet.beginAuthorization(id, registration: registration, credentials: credentials)
@@ -74,7 +75,7 @@ public struct PreAuthorizedOffer: Sendable {
     /// Identifier matched against discovery. Use your own allowlist when choosing a registration.
     public let authorizationServer: String
     /// Whether to supply the wallet OAuth client ID when accepting. Pass the same
-    /// credentials as for acceptance, or omit them for the default or already accepted choices.
+    /// credentials as for acceptance, including on retry.
     /// Reopen after a failure to account for an ID the wallet has retained. A Wallet Provider can
     /// need the ID for an attested key even when the token request stays anonymous and the proof omits `iss`.
     ///
@@ -95,10 +96,13 @@ public struct PreAuthorizedOffer: Sendable {
     /// Accepts the offer after the holder reviews the credentials and supplies any requested inputs.
     /// - Parameters:
     ///   - transactionCode: Holder-entered code for an offer with a transaction-code prompt.
-    ///   - credentials: Target and key choices. Omit for the first default selection. On retry,
-    ///     omit to reuse the accepted bindings or repeat exactly the same choices.
+    ///   - credentials: Target and key choices. Omit only for a single configuration with the default holder.
+    ///     On retry, pass the resumed session’s ``IssuanceSession/acceptedCredentials`` when present.
     ///   - clientID: Wallet OAuth client ID when ``requiresClientID(credentials:)`` returns true.
     /// - Returns: The issuance outcome, including stored IDs and deferred targets even on partial failure.
+    ///   Check `bindingFailure` for a rejected holder choice. Protected signing may prompt separately for
+    ///   the token, holder proof and credential request. Optional notifications skip interactive signing.
+    ///   Authentication never replaces holder consent.
     public func accept(transactionCode: String? = nil, credentials: [IssuanceCredentialSelection]? = nil,
                        clientID: String? = nil) async throws -> IssuanceOutcome {
         try await wallet.accept(id, transactionCode: transactionCode, credentials: credentials, clientID: clientID)
@@ -122,10 +126,21 @@ public struct IssuanceSession: Sendable {
     public let id: IssuanceSessionID
     /// Issuer and credential information to show before acceptance.
     public let offer: IssuanceOfferPreview
+    private let holderBindingRequirements: [String: IssuanceBindingRequirement]
+
+    /// Check the holder requirement before asking for approval.
+    /// Acceptance checks the selected key and any required DID again.
+    ///
+    /// - Parameter credential: A credential preview from this session’s offer.
+    /// - Returns: The requirement for its configuration, or nil if that ID is outside this offer.
+    public func bindingRequirement(for credential: IssuanceCredentialPreview) -> IssuanceBindingRequirement? {
+        holderBindingRequirements[credential.configurationID]
+    }
+
     /// Locked choices when this offer was loaded, or `nil` while choices are still open.
-    /// Resume after a retryable failure to refresh them. Omit credentials on retry to reuse
-    /// the exact bindings. A repeated new-key choice reuses the prepared keys. Start another
-    /// offer to change choices or request fresh keys.
+    /// After a retryable failure, resume the offer and pass this list back as `credentials`, even if you
+    /// originally omitted it. The wallet reuses the accepted keys, including those created for this offer.
+    /// Start a new offer to change choices or request fresh keys.
     public let acceptedCredentials: [IssuanceCredentialSelection]?
     /// The grant selected by discovery and its available operation.
     public let grant: IssuanceGrantSession
@@ -136,6 +151,7 @@ public struct IssuanceSession: Sendable {
         }
         self.id = id
         offer = review.offer
+        holderBindingRequirements = review.holderBindingRequirements
         acceptedCredentials = review.acceptedCredentials
         switch offer.grant {
         case .authorizationCode:
@@ -246,5 +262,17 @@ struct IssuanceOfferReview: Sendable {
     let offer: IssuanceOfferPreview
     let authorizationServer: String
     let clientIDRequiredFor: Set<String>
+    let holderBindingRequirements: [String: IssuanceBindingRequirement]
     let acceptedCredentials: [IssuanceCredentialSelection]?
+}
+
+/// Choices available to the holder after an interrupted issuance review.
+public enum IssuanceReviewState: Sendable, Equatable {
+    /// Correct the choices and try again.
+    case editable
+    /// Retry with the same choices and previously accepted keys.
+    case accepted
+    /// The offer cannot accept a selection now. An exchange may still be in progress.
+    /// Check the original issuance and saved credentials before starting another offer.
+    case unavailable
 }

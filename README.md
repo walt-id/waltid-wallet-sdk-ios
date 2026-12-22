@@ -1,38 +1,14 @@
 # walt.id Wallet SDK for iOS
 
-Receive, store and share digital credentials in a Swift app. The SDK runs on **iOS 18.5 or later** on arm64 devices and Apple silicon simulators.
+Use this package to receive, store and share credentials in a native Swift app. This repository distributes snapshots generated from [Identity 51d0d9968424bf397d4bf921708862a258532457](https://github.com/walt-id/waltid-identity/tree/51d0d9968424bf397d4bf921708862a258532457). Develop the SDK and [report issues](https://github.com/walt-id/waltid-identity/issues) in Identity.
 
-**Evaluation alpha.** Use a fresh wallet and test credentials. Alpha releases make no compatibility guarantees for APIs, binaries or stored data. Upgrading may require a new wallet and reissued credentials.
+**Evaluation alpha.** Use disposable test data. APIs, binaries and stored data can change. Upgrading may require code changes, a fresh wallet and reissued credentials.
 
 ## Install in Xcode
 
-1. Choose **File → Add Package Dependencies** and enter `https://github.com/walt-id/waltid-wallet-sdk-ios.git`.
-2. Select **Exact Version** and enter `1.4.0-alpha01`.
-3. For a single app, select **WalletSDK**. For extensions, use the [shared products](#extensions-and-optional-features).
-4. Use `import WalletSDK`. SwiftPM downloads the wallet engine automatically.
-
-The [Getting started](https://docs.walt.id/community-stack/mobile-wallet/getting-started) guide and [Swift API reference](https://ios-sdk.docs.walt.id/documentation/walletsdk/) may lag behind published alpha releases. For this version, see the [Swift examples for this alpha](https://github.com/walt-id/waltid-identity/blob/9606e8e3cf2703f76d57da7bf1766cf49ac0cbed/waltid-libraries/protocols/waltid-wallet-sdk-ios/Tests/WalletSDKTests/WalletJourney.swift) and use Xcode Quick Help for the API you installed.
-
-<details>
-<summary>Install with Package.swift</summary>
-
-```swift
-// Package dependencies
-.package(url: "https://github.com/walt-id/waltid-wallet-sdk-ios.git", exact: "1.4.0-alpha01")
-```
-
-```swift
-// Target dependencies
-.product(name: "WalletSDK", package: "waltid-wallet-sdk-ios")
-```
-
-</details>
-
-For a Release build on a simulator, select a specific simulator and enable **Build Active Architecture Only** for that build.
-
-## Extensions and optional features
-
-Choose products from one column. Recovery and custody are optional.
+1. Set the deployment target to iOS 18.5 or later. The optional Identity Document Provider extension requires iOS 26.
+2. Add `https://github.com/walt-id/waltid-wallet-sdk-ios.git` using Exact Version `1.4.0-alpha02`. SwiftPM downloads the matching WalletCore binary and resolves SQLCipher.
+3. Choose products from one column and add `import WalletSDK` to your app.
 
 | Feature | App only | App and extensions |
 | --- | --- | --- |
@@ -40,12 +16,10 @@ Choose products from one column. Recovery and custody are optional.
 | Keychain recovery | `WalletSDKKeychainRecoveryStatic` | `WalletSDKKeychainRecovery` |
 | Enterprise custody | `WalletSDKEnterpriseCustodyStatic` | `WalletSDKEnterpriseCustody` |
 
-Link shared products in each target that uses them. Embed and sign them once in the containing app. Identity Document Provider requires iOS 26 or later.
+For extensions, link the shared products in each target and embed and sign them once in the containing app. Omit `Static` from Swift module imports. Use arm64 devices or Apple silicon simulators. For simulator Release builds, select a specific simulator and enable Build Active Architecture Only.
 
-Omit `Static` when importing optional modules.
+```swift
+.package(url: "https://github.com/walt-id/waltid-wallet-sdk-ios.git", exact: "1.4.0-alpha02")
+```
 
-## Support
-
-We develop the SDK in [waltid-identity](https://github.com/walt-id/waltid-identity). [Report an issue](https://github.com/walt-id/waltid-identity/issues) or [report a security concern privately](https://github.com/walt-id/waltid-identity/blob/main/SECURITY.md).
-
-[License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICE.md) · [License texts](LICENSES/) · [SQLCipher notice](LICENSES/SQLCipher.md)
+[Swift API](https://ios-sdk.docs.walt.id/1.4.0-alpha02/documentation/walletsdk/) · [Examples](https://github.com/walt-id/waltid-identity/blob/51d0d9968424bf397d4bf921708862a258532457/waltid-libraries/protocols/waltid-wallet-sdk-ios/Tests/WalletSDKTests/WalletJourney.swift) · [License](LICENSE) · [Notices](NOTICE.md) · [Third-party notices](THIRD-PARTY-NOTICE.md) · [SQLCipher license](LICENSES/SQLCipher.md) · [Private reporting](https://github.com/walt-id/waltid-identity/blob/main/SECURITY.md)

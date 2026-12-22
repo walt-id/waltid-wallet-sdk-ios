@@ -139,7 +139,7 @@ public actor Wallet {
     /// is already cancelled, close from a fresh task and await its result.
     ///
     /// Once admitted, close ends event and status observation and runs cleanup even if the caller
-    /// cancels. Repeating a successful close is safe.
+    /// cancels. Ordinary operations then throw ``WalletError/walletClosed``. Repeating a successful close is safe.
     ///
     /// - Throws: ``WalletError/storageInUse(_:)`` if an operation is still active. The wallet remains
     ///   open in that case. If cleanup fails after admission, ordinary operations remain closed.
@@ -170,14 +170,14 @@ public actor Wallet {
     /// - Parameters:
     ///   - count: Number of holder keys to create.
     ///   - keyType: Cryptographic key type supported by the issuer.
-    ///   - didMethod: DID method for the associated holder DIDs.
+    ///   - didMethod: Optional DID method for each key. Omit for key-only holders.
     ///   - policy: Uses the wallet default unless explicitly overridden. Pass .explicit(.none) for unprotected use.
     /// - Returns: Bindings suitable for explicit credential selections.
     /// - Throws: ``WalletError`` if creation fails; the core cleans up a partially created batch.
     public func createIssuanceHolderKeys(
         count: Int,
         keyType: WalletKeyType = .secp256r1,
-        didMethod: String = "key",
+        didMethod: String? = nil,
         policy: WalletKeyAuthorizationChoice = .walletDefault
     ) async throws -> [IssuanceHolderBinding] {
         try await bridge.createIssuanceHolderKeys(count: count, keyType: keyType, didMethod: didMethod,
@@ -210,6 +210,13 @@ public actor Wallet {
     /// - Parameter id: Session reference saved while reviewing the offer.
     public func resumeIssuance(_ id: IssuanceSessionID) async throws -> IssuanceSession? {
         try await bridge.resumeIssuance(id: id).map { try IssuanceSession($0, wallet: self) }
+    }
+
+    /// Check whether the holder can edit or repeat the reviewed choices.
+    /// - Parameter sessionID: Identifier of the original offer.
+    /// - Returns: The current state of the local review.
+    public func issuanceReviewState(sessionID: IssuanceSessionID) async throws -> IssuanceReviewState {
+        try await bridge.issuanceReviewState(sessionID: sessionID)
     }
 
     /// Delivers the original browser callback to the wallet identified by the single decoded state.
@@ -275,6 +282,8 @@ public actor Wallet {
     }
 
     /// Lists retained deferred operations after an interrupted flow or wallet recreation.
+    /// Neither reopening nor listing polls the issuer. Your app schedules collection using the
+    /// wallet-local delivery ID and the latest `intervalSeconds`.
     ///
     /// - Returns: Current owners and progress. Keep the wallet open when a delivery's latest state
     ///   exists only in memory. Refresh after each attempted resume.
@@ -286,7 +295,7 @@ public actor Wallet {
     /// Resumes an issuer poll or pending local save without exposing its access material.
     /// An early poll returns the remaining wait without contacting the issuer. Supplying receipt
     /// authorities makes verification required for later attempts, even on an early poll. A local
-    /// save skips collection but can still send an authenticated issuer notification.
+    /// save skips collection and can notify the issuer only without interactive signing.
     /// See [delivery recovery](https://docs.walt.id/community-stack/mobile-wallet/receive-credentials#resume-deferred-issuance).
     ///
     /// - Parameter id: Deferred reference from an issuance outcome or the retained listing.
@@ -339,8 +348,8 @@ public actor Wallet {
     /// removal, call ``withdrawDigitalCredentialRegistration()`` first, check its result and reconcile
     /// the empty list with Identity Document Services.
     /// Cancellation before admission stops deletion. Once erasure starts, cleanup can continue after
-    /// cancellation and the actor stays closed. Retry failures on that actor. A closed actor can reopen
-    /// the current data at the original location. Retire old handles before reusing it.
+    /// cancellation. Ordinary operations throw ``WalletError/walletClosed``. Retry deletion on this actor.
+    /// It can reopen data at the original location. Retire old handles before reusing that location.
     /// A successful erase is idempotent. Stop maintenance and coordinate shared storage with extensions.
     /// Track pending deletion outside the wallet. After process exit reopen with the original stores
     /// and resume teardown before normal use. Remote backup copies need separate cleanup.

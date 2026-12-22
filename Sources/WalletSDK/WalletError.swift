@@ -12,6 +12,8 @@ public enum WalletError: Error, Equatable, Sendable {
     case presentationReviewChanged
     /// The SDK input could not be parsed or validated.
     case invalidInput(String)
+    /// Browser issuance stopped before handoff. Correct the choice or select another credential.
+    case issuanceBinding(IssuanceBindingFailure)
 
     /// An invalid OpenID4VP request whose protocol error could not be reported safely.
     /// - Parameters:
@@ -38,6 +40,9 @@ public enum WalletError: Error, Equatable, Sendable {
 
     /// Retry when active operations finish or overlapping wallets have closed.
     case storageInUse(String)
+
+    /// Finish any pending close or deletion on this handle. Open a new wallet for ordinary operations.
+    case walletClosed
 
     /// A protected wallet-key request failed for a stable, actionable reason.
     case keyUseAuthorization(WalletKeyUseAuthorizationFailure)
@@ -102,8 +107,10 @@ extension WalletError: LocalizedError {
         case .databaseUnlockFailed: return "The wallet database could not be unlocked."
         case .encryptionConfigurationFailed: return "Encrypted wallet storage could not be configured."
         case .signingIdentity: return "The signing identity needs attention."
+        case .issuanceBinding: return "The selected holder cannot receive this credential."
         case .invalidInput: return "The wallet request is invalid or has expired."
         case .storageInUse: return "Wallet storage is in use. Finish the active operation or close other wallets before trying again."
+        case .walletClosed: return "This wallet is closed."
         case .storage: return "Wallet storage is unavailable."
         case .internalFailure: return "The wallet operation could not be completed."
         case .presentationValidation: return "The request is invalid and the wallet cannot safely report it to the verifier."

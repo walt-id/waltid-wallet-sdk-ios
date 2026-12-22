@@ -17,7 +17,7 @@ let package = Package(
         .package(url: "https://github.com/sqlcipher/SQLCipher.swift.git", exact: "4.19.0"),
     ],
     targets: [
-        .binaryTarget(name: "WalletCore", url: "https://github.com/walt-id/waltid-wallet-sdk-ios/releases/download/walletcore-1.4.0-alpha01/WalletCore.zip", checksum: "05172e9f03370a7eb8b4c053be0eb2cd2fc58ac9f0dcb50cfb153c8a053b1be6"),
+        .binaryTarget(name: "WalletCore", url: "https://github.com/walt-id/waltid-wallet-sdk-ios/releases/download/walletcore-1.4.0-alpha02/WalletCore.zip", checksum: "bd8933c79f26f4801290ce5c4fdf41be84e012e4a52e49e2a3327a4859a7999d"),
         .target(
             name: "WalletSDK",
             dependencies: [

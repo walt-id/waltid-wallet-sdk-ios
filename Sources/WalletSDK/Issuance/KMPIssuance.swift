@@ -21,11 +21,27 @@ extension Waltid_openid4vc_walletWalletIssuanceSigningReview {
 
 extension Waltid_openid4vc_walletWalletIssuanceOfferReview {
     func toSwiftOfferReview() throws -> IssuanceOfferReview {
+        var requirements: [String: IssuanceBindingRequirement] = [:]
+        for credential in session.offer.credentials {
+            let requirement = bindingRequirement(credential: credential)
+            switch requirement {
+            case is Waltid_openid4vc_walletIssuanceBindingRequirementNoProof:
+                requirements[credential.configurationId] = .noProof
+            case is Waltid_openid4vc_walletIssuanceBindingRequirementDirectKey:
+                requirements[credential.configurationId] = .directKey
+            case let did as Waltid_openid4vc_walletIssuanceBindingRequirementDid:
+                requirements[credential.configurationId] = .did(methods: try requiredBridgeSet(did.methods, of: String.self))
+            case is Waltid_openid4vc_walletIssuanceBindingRequirementUnsupported:
+                requirements[credential.configurationId] = .unsupported
+            default: throw WalletError.internalFailure("Unknown holder binding requirement")
+            }
+        }
         return IssuanceOfferReview(
             id: session.id,
             offer: try session.offer.toSwiftIssuanceOfferPreview(batchSize: session.batchSize?.intValue, displayMetadata: session.credentialDisplayMetadata),
             authorizationServer: authorizationServer,
             clientIDRequiredFor: try requiredBridgeSet(clientIdRequiredFor, of: String.self),
+            holderBindingRequirements: requirements,
             acceptedCredentials: try acceptedCredentials?.map { prepared in
                 let selection = prepared.selection
                 let holders: IssuanceCredentialHolders
@@ -105,14 +121,18 @@ extension Waltid_openid4vc_walletWalletIssuanceOutcome {
             case .signing: retry = .signing
             case nil: retry = nil
             }
+            let failure: IssuanceFailure
+            if let binding = value.error.bindingFailure {
+                failure = IssuanceFailure(bindingFailure: binding.toSwiftBindingFailure(),
+                                          message: value.error.message, canRetryOffer: retry == .offer)
+            } else {
+                failure = IssuanceFailure(code: value.error.code.toSwiftIssuanceErrorCode(),
+                                          message: value.error.message,
+                                          targetFailure: try value.failure?.toSwiftTargetFailure(), retry: retry)
+            }
             return .failed(
                 sessionID: owner,
-                error: IssuanceFailure(
-                    code: value.error.issuerTrustFailed ? .issuerTrust : value.error.code.toSwiftIssuanceErrorCode(),
-                    message: value.error.message,
-                    targetFailure: try value.failure?.toSwiftTargetFailure(),
-                    retry: retry
-                ),
+                error: failure,
                 stored: try saved(value.storedCredentialIds, value.storedTargets),
                 deferredCredentials: try requiredBridgeArray(value.deferredCredentials, of: Waltid_openid4vc_walletWalletIssuanceContinuation.self)
                     .map { try $0.toSwiftDeferredCredential() }
@@ -304,6 +324,19 @@ private extension Waltid_openid4vc_walletCredentialIssuanceFailure {
     }
 }
 
+extension Waltid_openid4vc_walletIssuanceBindingFailure {
+    func toSwiftBindingFailure() -> IssuanceBindingFailure {
+        let correction: IssuanceBindingFailureReason
+        switch reason {
+        case .missingDid: correction = .missingDID
+        case .incompatibleHolder: correction = .incompatibleHolder
+        case .unsupportedBinding: correction = .unsupportedBinding
+        }
+        return IssuanceBindingFailure(reason: correction, selectionIndex: Int(selectionIndex),
+                                      holderIndex: holderIndex?.intValue)
+    }
+}
+
 private extension Waltid_openid4vc_walletWalletIssuanceErrorCode {
     func toSwiftIssuanceErrorCode() -> IssuanceErrorCode {
         switch self {
@@ -312,6 +345,8 @@ private extension Waltid_openid4vc_walletWalletIssuanceErrorCode {
         case .invalidInput: return .invalidInput
         case .authorizationFailed: return .authorizationFailed
         case .issuerMetadata: return .issuerMetadata
+        case .issuerNotTrusted: return .issuerNotTrusted
+        case .issuerTrustUnavailable: return .issuerTrustUnavailable
         case .issuerResponse: return .issuerResponse
         case .network: return .network
         case .remoteOutcomeUncertain: return .remoteOutcomeUncertain
