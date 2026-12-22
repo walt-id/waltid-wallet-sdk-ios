@@ -1,8 +1,7 @@
-# Release a Swift package
+# Releasing the iOS Wallet SDK
 
-1. Run **Build WalletCore** on main with the full public Identity commit and a fresh version. Keep its run ID and the ZIP checksum from the summary.
-2. Prepare a package commit on main. Copy the matching Swift sources, notices and license texts. Check the upstream products, deployment targets and SQLCipher version. Update the README links and the binary URL and checksum in Package.swift. Review the diff before publishing.
-3. Run **Release the Swift package** on that commit with the same Identity revision, version and successful build run ID. This authorizes public distribution. It checks the candidate in the native demo, publishes the tested ZIP as a GitHub prerelease, repeats the demo checks against the public URL and tags the verified commit for SwiftPM.
-4. Verify an exact-version install. Preserve both commits, the archive checksum and the run links. Update the integration guide. Never replace a published ZIP or move a version tag.
+The [Identity repository](https://github.com/walt-id/waltid-identity) owns release preparation, consumer checks and publication. Follow the [mobile wallet release guide](https://github.com/walt-id/waltid-identity/blob/main/scripts/mobile-wallet/CI.md) there.
 
-If a check fails after the framework goes public, inspect the failed job before retrying. Retry only failed jobs for transient failures so the existing asset stays intact. Use a fresh version if the package needs to change.
+Submit Swift changes in [Identity’s iOS SDK](https://github.com/walt-id/waltid-identity/tree/main/waltid-libraries/protocols/waltid-wallet-sdk-ios). Identity generates this repository’s Swift sources, package manifest, README and notices from the same revision as the WalletCore binary and API references.
+
+Do not edit snapshots by hand or rerun the retired workflows. Preserve every published version tag and release asset. Use a new version for corrections.
